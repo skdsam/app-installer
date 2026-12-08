@@ -1,0 +1,197 @@
+pub mod catalog;
+pub mod download;
+pub mod error;
+pub mod install;
+pub mod os;
+pub mod state;
+
+use catalog::{fetch_catalog, CatalogApp};
+use error::{InstallerError, Result};
+use install::{install_app, uninstall_app, InstallEvent};
+use os::{launch_executable, match_registry_app, scan_installed_registry_apps};
+use semver::Version;
+use serde::Serialize;
+use state::{load_state, save_state, HubConfig, InstalledRecord, LocalState};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppStatus {
+    NotInstalled,
+    Installed,
+    UpdateAvailable,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppView {
+    #[serde(flatten)]
+    pub app: CatalogApp,
+    pub status: AppStatus,
+    pub installed_version: Option<String>,
+    pub can_launch: bool,
+    pub can_uninstall: bool,
+}
+
+pub struct HubEngine {
+    client: reqwest::Client,
+    catalog: Vec<CatalogApp>,
+    state: LocalState,
+}
+
+impl HubEngine {
+    pub fn new() -> Result<Self> {
+        let client = reqwest::Client::builder()
+            .user_agent("DesignDemoHub/1.0.0")
+            .build()?;
+        let state = load_state().unwrap_or_default();
+        Ok(Self {
+            client,
+            catalog: Vec::new(),
+            state,
+        })
+    }
+
+    pub fn config(&self) -> HubConfig {
+        self.state.config.clone()
+    }
+
+    pub fn update_config(&mut self, config: HubConfig) -> Result<HubConfig> {
+        self.state.config = config.clone();
+        save_state(&self.state)?;
+        Ok(config)
+    }
+
+    pub async fn sync_catalog(&mut self) -> Result<Vec<AppView>> {
+        let apps = fetch_catalog(&self.client, &self.state.config.catalog_url).await?;
+        self.catalog = apps;
+        self.reconcile_installed();
+        let _ = save_state(&self.state);
+        Ok(self.list_apps())
+    }
+
+    pub fn list_apps(&self) -> Vec<AppView> {
+        self.catalog
+            .iter()
+            .map(|app| {
+                let rec = self.state.installed.get(&app.id);
+                let (status, installed_version, can_launch, can_uninstall) = match rec {
+                    Some(r) => {
+                        let st = if is_newer(&app.version, &r.version) {
+                            AppStatus::UpdateAvailable
+                        } else {
+                            AppStatus::Installed
+                        };
+                        let launchable = r
+                            .executable_path
+                            .as_ref()
+                            .map(|p| p.exists())
+                            .unwrap_or(false);
+                        let uninstallable = r.uninstall_command.is_some()
+                            || r.install_path.as_ref().map(|p| p.exists()).unwrap_or(false);
+                        (st, Some(r.version.clone()), launchable, uninstallable)
+                    }
+                    None => (AppStatus::NotInstalled, None, false, false),
+                };
+
+                AppView {
+                    app: app.clone(),
+                    status,
+                    installed_version,
+                    can_launch,
+                    can_uninstall,
+                }
+            })
+            .collect()
+    }
+
+    pub fn get_app_for_install(&self, app_id: &str) -> Result<(CatalogApp, HubConfig, reqwest::Client)> {
+        let app = self
+            .catalog
+            .iter()
+            .find(|a| a.id == app_id)
+            .cloned()
+            .ok_or_else(|| InstallerError::NotFound(app_id.to_string()))?;
+        Ok((app, self.state.config.clone(), self.client.clone()))
+    }
+
+    pub fn record_installed(&mut self, app_id: &str, record: InstalledRecord) -> Result<()> {
+        self.state.installed.insert(app_id.to_string(), record);
+        // Optimistically bump local download count
+        if let Some(app) = self.catalog.iter_mut().find(|a| a.id == app_id) {
+            app.downloads += 1;
+        }
+        save_state(&self.state)
+    }
+
+    pub fn record_uninstalled(&mut self, app_id: &str) -> Result<()> {
+        self.state.installed.remove(app_id);
+        save_state(&self.state)
+    }
+
+    pub fn get_installed_record(&self, app_id: &str) -> Result<InstalledRecord> {
+        self.state
+            .installed
+            .get(app_id)
+            .cloned()
+            .ok_or_else(|| InstallerError::Other(format!("{app_id} is not installed")))
+    }
+
+    pub fn launch_app(&self, app_id: &str) -> Result<()> {
+        let rec = self.get_installed_record(app_id)?;
+        let exe = rec
+            .executable_path
+            .as_ref()
+            .ok_or_else(|| InstallerError::Other(format!("Executable path unknown for {}", rec.title)))?;
+        launch_executable(exe)
+    }
+
+    /// Reconciles local state with Windows Uninstall Registry & portable files on disk
+    fn reconcile_installed(&mut self) {
+        let reg_apps = scan_installed_registry_apps();
+
+        for app in &self.catalog {
+            // 1. Check Windows Registry for MSI / Setup EXE installs
+            if let Some(reg_rec) = match_registry_app(app, &reg_apps) {
+                self.state.installed.insert(app.id.clone(), reg_rec);
+                continue;
+            }
+
+            // 2. Verify hub-managed portable installs still exist on disk
+            if let Some(existing) = self.state.installed.get(&app.id) {
+                if existing.source == "hub" {
+                    let still_exists = existing
+                        .executable_path
+                        .as_ref()
+                        .map(|p| p.exists())
+                        .unwrap_or(true);
+                    if !still_exists {
+                        self.state.installed.remove(&app.id);
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub async fn run_install<F>(
+    client: &reqwest::Client,
+    app: &CatalogApp,
+    config: &HubConfig,
+    on_event: F,
+) -> Result<InstalledRecord>
+where
+    F: FnMut(InstallEvent),
+{
+    install_app(client, app, config, on_event).await
+}
+
+pub async fn run_uninstall(record: &InstalledRecord) -> Result<()> {
+    uninstall_app(record).await
+}
+
+fn is_newer(remote: &str, local: &str) -> bool {
+    match (Version::parse(remote.trim()), Version::parse(local.trim())) {
+        (Ok(r), Ok(l)) => r > l,
+        _ => remote.trim() != local.trim(),
+    }
+}

@@ -1,0 +1,19 @@
+[package]
+name = "design-demo-hub"
+version.workspace = true
+edition.workspace = true
+description = "Design Demo Hub — Unified Windows App Installer"
+
+[lib]
+name = "design_demo_hub_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+installer-core = { path = "../crates/installer-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tokio = { version = "1", features = ["sync"] }

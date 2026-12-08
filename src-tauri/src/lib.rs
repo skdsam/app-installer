@@ -1,0 +1,103 @@
+use installer_core::error::Result;
+use installer_core::install::InstallEvent;
+use installer_core::state::HubConfig;
+use installer_core::{run_install, run_uninstall, AppView, HubEngine};
+use tauri::{ipc::Channel, State};
+use tokio::sync::Mutex;
+
+pub struct AppState(pub Mutex<HubEngine>);
+
+#[tauri::command]
+async fn sync_catalog(state: State<'_, AppState>) -> Result<Vec<AppView>> {
+    let mut engine = state.0.lock().await;
+    engine.sync_catalog().await
+}
+
+#[tauri::command]
+async fn list_apps(state: State<'_, AppState>) -> Result<Vec<AppView>> {
+    let engine = state.0.lock().await;
+    Ok(engine.list_apps())
+}
+
+#[tauri::command]
+async fn install_app(
+    app_id: String,
+    on_event: Channel<InstallEvent>,
+    state: State<'_, AppState>,
+) -> Result<Vec<AppView>> {
+    let (app, config, client) = {
+        let engine = state.0.lock().await;
+        engine.get_app_for_install(&app_id)?
+    };
+
+    let result = run_install(&client, &app, &config, |ev| {
+        let _ = on_event.send(ev);
+    })
+    .await;
+
+    match result {
+        Ok(record) => {
+            let mut engine = state.0.lock().await;
+            engine.record_installed(&app_id, record)?;
+            Ok(engine.list_apps())
+        }
+        Err(err) => {
+            let _ = on_event.send(InstallEvent::Failed {
+                app_id,
+                error: err.to_string(),
+            });
+            Err(err)
+        }
+    }
+}
+
+#[tauri::command]
+async fn uninstall_app(app_id: String, state: State<'_, AppState>) -> Result<Vec<AppView>> {
+    let record = {
+        let engine = state.0.lock().await;
+        engine.get_installed_record(&app_id)?
+    };
+
+    run_uninstall(&record).await?;
+
+    let mut engine = state.0.lock().await;
+    engine.record_uninstalled(&app_id)?;
+    Ok(engine.list_apps())
+}
+
+#[tauri::command]
+async fn launch_app(app_id: String, state: State<'_, AppState>) -> Result<()> {
+    let engine = state.0.lock().await;
+    engine.launch_app(&app_id)
+}
+
+#[tauri::command]
+async fn get_config(state: State<'_, AppState>) -> Result<HubConfig> {
+    let engine = state.0.lock().await;
+    Ok(engine.config())
+}
+
+#[tauri::command]
+async fn save_config(config: HubConfig, state: State<'_, AppState>) -> Result<HubConfig> {
+    let mut engine = state.0.lock().await;
+    engine.update_config(config)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let engine = HubEngine::new().expect("failed to initialize Design Demo Hub engine");
+
+    tauri::Builder::default()
+        .manage(AppState(Mutex::new(engine)))
+        .invoke_handler(tauri::generate_handler![
+            sync_catalog,
+            list_apps,
+            install_app,
+            uninstall_app,
+            launch_app,
+            get_config,
+            save_config
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Design Demo Hub");
+}
