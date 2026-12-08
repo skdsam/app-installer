@@ -2,7 +2,7 @@ use installer_core::error::Result;
 use installer_core::install::InstallEvent;
 use installer_core::state::HubConfig;
 use installer_core::{run_install, run_uninstall, AppView, HubEngine};
-use tauri::{ipc::Channel, State};
+use tauri::{ipc::Channel, Manager, State};
 use tokio::sync::Mutex;
 
 pub struct AppState(pub Mutex<HubEngine>);
@@ -89,6 +89,13 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(AppState(Mutex::new(engine)))
+        .setup(|app| {
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.show();
+                let _ = win.set_focus();
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             sync_catalog,
             list_apps,
