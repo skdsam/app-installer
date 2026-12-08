@@ -90,19 +90,13 @@ body {
   padding: 0 6px 4px;
 }
 
-.app-icon {
-  width: 32px;
-  height: 32px;
+.app-icon-img {
+  width: 34px;
+  height: 34px;
   border-radius: 9px;
-  background: linear-gradient(145deg, #2997ff, #0055d4);
-  color: #fff;
-  font-weight: 700;
-  font-size: 12.5px;
-  letter-spacing: -0.02em;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 2px 8px rgba(10, 132, 255, 0.35);
+  display: block;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 6px rgba(10, 132, 255, 0.28));
 }
 
 .brand-name {

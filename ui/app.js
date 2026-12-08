@@ -514,6 +514,14 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeDetailModal();
 });
 
+// Disable default browser right-click context menu (keep copy/paste inside text inputs)
+document.addEventListener("contextmenu", (e) => {
+  const tag = e.target?.tagName;
+  if (tag !== "INPUT" && tag !== "TEXTAREA") {
+    e.preventDefault();
+  }
+});
+
 // Boot
 loadSettingsForm();
 syncCatalog(true);
