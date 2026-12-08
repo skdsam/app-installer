@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,168 +8,194 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- Top Bar -->
-    <header class="topbar">
-      <div class="brand">
-        <div class="brand-badge">DD</div>
-        <div class="brand-text">
-          <div class="brand-title-row">
-            <span class="brand-title">Design Demo Hub</span>
-            <span class="version-pill">v1.0.0</span>
-          </div>
-          <span class="brand-sub">Rust Unified Installer • Windows x64</span>
+    <!-- Sidebar (macOS App Store style) -->
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="app-icon">DD</div>
+        <div class="brand-meta">
+          <div class="brand-name">Design Demo</div>
+          <div class="brand-sub">App Hub • v1.0</div>
         </div>
       </div>
 
-      <div class="topbar-actions">
-        <div class="search-box">
-          <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-          <input id="searchInput" type="text" placeholder="Search programs..." />
-        </div>
-        <button id="syncBtn" class="btn btn-secondary" title="Fetch latest catalog from design-demo.co.uk">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
-          <span>Sync Catalog</span>
-        </button>
-        <button id="batchBtn" class="btn btn-primary">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span id="batchBtnLabel">Install All</span>
-        </button>
+      <!-- Search in Sidebar (classic macOS App Store placement) -->
+      <div class="search-wrap">
+        <svg class="search-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="searchInput" type="text" placeholder="Search" autocomplete="off" />
       </div>
-    </header>
 
-    <div class="workspace">
-      <!-- Sidebar -->
-      <aside class="sidebar">
-        <div class="nav-group">
-          <div class="nav-label">Library</div>
-          <nav id="viewNav" class="nav-list"></nav>
-        </div>
+      <nav id="viewNav" class="nav-section"></nav>
 
-        <div class="nav-group">
-          <div class="nav-label">Categories</div>
-          <nav id="categoryNav" class="nav-list"></nav>
-        </div>
+      <div class="nav-heading">Categories</div>
+      <nav id="categoryNav" class="nav-section"></nav>
 
-        <div class="sidebar-card">
-          <div class="sidebar-card-row">
-            <span class="sidebar-card-title">Catalog Source</span>
-            <span id="syncStatusPill" class="status-live"><span class="dot"></span> Live</span>
+      <div class="sidebar-footer">
+        <div class="stats-pill">
+          <div class="stat-col">
+            <span class="stat-label">Installed</span>
+            <span id="sidebarInstalledStat" class="stat-value">0 / 0</span>
           </div>
-          <div id="catalogUrlReadout" class="mono-small">design-demo.co.uk/programs/index.json</div>
-          <div class="sidebar-stats">
-            <div class="stat-row">
-              <span>Installed</span>
-              <span id="sidebarInstalledStat" class="mono-bold">0 / 0</span>
-            </div>
-            <div class="stat-row">
-              <span>Total Downloads</span>
-              <span id="sidebarTotalDownloads" class="mono-bold inline-icon">
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                0
-              </span>
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      <!-- Main Content -->
-      <main class="main-content">
-        <div id="toastBar" class="toast hidden">
-          <div class="toast-left">
-            <span id="toastDot" class="dot"></span>
-            <span id="toastText"></span>
-          </div>
-          <button id="toastClose" class="btn-link">Dismiss</button>
-        </div>
-
-        <div class="section-header">
-          <div>
-            <h1 id="viewTitle">All Programs</h1>
-            <p id="viewSubtitle" class="subtitle">Synced live from design-demo.co.uk/programs/index.json</p>
-          </div>
-          <div id="filterBar" class="filter-bar">
-            <button data-pkg="all" class="pkg-pill active">All Types</button>
-            <button data-pkg="msi" class="pkg-pill">.msi</button>
-            <button data-pkg="setup_exe" class="pkg-pill">Setup .exe</button>
-            <button data-pkg="portable_exe" class="pkg-pill">Portable .exe</button>
-            <select id="sortSelect" class="sort-select" aria-label="Sort applications">
-              <option value="default">Sort: Default</option>
-              <option value="downloads">Sort: Most Downloaded</option>
-              <option value="name">Sort: Name (A–Z)</option>
-            </select>
+          <div class="stat-divider"></div>
+          <div class="stat-col">
+            <span class="stat-label">Downloads</span>
+            <span id="sidebarTotalDownloads" class="stat-value">0</span>
           </div>
         </div>
 
-        <!-- Catalog Grid -->
-        <section id="gridSection">
-          <div id="loadingState" class="empty-state">Loading programs from design-demo.co.uk...</div>
-          <div id="appGrid" class="app-grid"></div>
-          <div id="emptyState" class="empty-state hidden">No matching applications found.</div>
-        </section>
+        <div class="footer-controls">
+          <button id="syncBtn" class="icon-btn" title="Refresh catalog from design-demo.co.uk">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            <span>Sync</span>
+          </button>
+          <button id="themeBtn" class="icon-btn" title="Toggle Light / Dark appearance">
+            <svg id="themeIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+            <span id="themeLabel">Light</span>
+          </button>
+        </div>
+      </div>
+    </aside>
 
-        <!-- Downloads Queue -->
-        <section id="downloadsSection" class="hidden">
-          <div id="queueList" class="queue-list"></div>
-        </section>
+    <!-- Main Canvas -->
+    <main class="main-canvas">
+      <!-- Floating Toast -->
+      <div id="toastBar" class="toast hidden" role="status">
+        <span id="toastDot" class="toast-dot"></span>
+        <span id="toastText"></span>
+        <button id="toastClose" class="toast-close" aria-label="Dismiss">&times;</button>
+      </div>
 
-        <!-- Settings -->
-        <section id="settingsSection" class="hidden">
-          <form id="settingsForm" class="settings-card">
-            <h2>Hub Configuration</h2>
-            <p class="subtitle">Saved locally to <code>%LOCALAPPDATA%\DesignDemoHub\state.json</code></p>
+      <!-- Page Header -->
+      <header class="page-header">
+        <div class="header-titles">
+          <h1 id="viewTitle">Discover</h1>
+          <p id="viewSubtitle" class="header-sub">Windows applications from design-demo.co.uk</p>
+        </div>
 
-            <label class="field">
-              <span>Remote Catalog URL</span>
-              <input id="cfgCatalogUrl" type="text" required />
-            </label>
+        <div class="header-actions">
+          <button id="batchBtn" class="pill-btn pill-primary">
+            <span id="batchBtnLabel">Install All</span>
+          </button>
+        </div>
+      </header>
 
-            <label class="field">
-              <span>Portable Apps Install Directory</span>
-              <input id="cfgPortableDir" type="text" required />
-            </label>
+      <!-- Segmented Filter & Sort Bar -->
+      <div id="filterBar" class="toolbar">
+        <div class="segmented" role="tablist">
+          <button data-pkg="all" class="seg-btn active">All</button>
+          <button data-pkg="msi" class="seg-btn">MSI</button>
+          <button data-pkg="setup_exe" class="seg-btn">Setup</button>
+          <button data-pkg="portable_exe" class="seg-btn">Portable</button>
+        </div>
 
-            <label class="checkbox-row">
-              <input id="cfgShortcuts" type="checkbox" />
-              <div>
-                <div class="checkbox-title">Create Start Menu Shortcuts for Portable Apps</div>
-                <div class="checkbox-sub">Automatically creates .lnk shortcuts in Start Menu &gt; Programs &gt; Design Demo</div>
+        <div class="sort-wrap">
+          <label for="sortSelect" class="sort-label">Sort</label>
+          <select id="sortSelect" class="sort-select">
+            <option value="default">Featured</option>
+            <option value="downloads">Most Downloaded</option>
+            <option value="name">Name (A–Z)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Catalog Grid -->
+      <section id="gridSection">
+        <div id="loadingState" class="empty-card">Loading applications…</div>
+        <div id="appGrid" class="app-grid"></div>
+        <div id="emptyState" class="empty-card hidden">No matching applications.</div>
+      </section>
+
+      <!-- Downloads Queue -->
+      <section id="downloadsSection" class="hidden">
+        <div id="queueList" class="queue-list"></div>
+      </section>
+
+      <!-- Settings -->
+      <section id="settingsSection" class="hidden">
+        <form id="settingsForm" class="settings-panel">
+          <div class="settings-group">
+            <div class="settings-row">
+              <div class="settings-info">
+                <div class="settings-title">Catalog Endpoint</div>
+                <div class="settings-desc">Remote JSON index of your Windows programs.</div>
               </div>
-            </label>
-
-            <div class="settings-actions">
-              <button type="submit" class="btn btn-primary">Save Settings</button>
+              <input id="cfgCatalogUrl" class="input-clean" type="text" required />
             </div>
-          </form>
-        </section>
-      </main>
-    </div>
+
+            <div class="settings-row">
+              <div class="settings-info">
+                <div class="settings-title">Portable Apps Folder</div>
+                <div class="settings-desc">Destination for standalone .exe apps (no UAC required).</div>
+              </div>
+              <input id="cfgPortableDir" class="input-clean" type="text" required />
+            </div>
+
+            <div class="settings-row settings-row-inline">
+              <div class="settings-info">
+                <div class="settings-title">Start Menu Shortcuts</div>
+                <div class="settings-desc">Create .lnk shortcuts for portable apps in Start Menu.</div>
+              </div>
+              <label class="switch">
+                <input id="cfgShortcuts" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-footer">
+            <span class="settings-hint">Stored in <code>%LOCALAPPDATA%\DesignDemoHub\state.json</code></span>
+            <button type="submit" class="pill-btn pill-primary">Save Changes</button>
+          </div>
+        </form>
+      </section>
+    </main>
   </div>
 
-  <!-- App Detail Modal -->
-  <div id="detailModal" class="modal hidden">
-    <div id="detailBackdrop" class="modal-backdrop"></div>
-    <div class="modal-card">
-      <div class="modal-header">
-        <div>
-          <h2 id="modalTitle"></h2>
-          <div id="modalBadges" class="badge-row"></div>
-        </div>
-        <button id="closeModalBtn" class="modal-close">&times;</button>
-      </div>
-      <div id="modalImageWrap" class="modal-image-wrap hidden">
+  <!-- Apple-Style Sheet Modal -->
+  <div id="detailModal" class="sheet-overlay hidden" role="dialog" aria-modal="true">
+    <div id="detailBackdrop" class="sheet-backdrop"></div>
+    <div class="sheet-card">
+      <button id="closeModalBtn" class="sheet-close" aria-label="Close">&times;</button>
+
+      <div id="modalImageWrap" class="sheet-hero hidden">
         <img id="modalImage" alt="" />
       </div>
-      <p id="modalDesc" class="modal-desc"></p>
-      <div class="tech-box">
-        <div class="tech-title">Package &amp; Installer Details</div>
-        <div class="tech-grid">
-          <div>File: <code id="modalFile"></code></div>
-          <div>Updated: <code id="modalDate"></code></div>
-          <div>Downloads: <code id="modalDownloads"></code></div>
-          <div>Elevation: <code id="modalUac"></code></div>
+
+      <div class="sheet-body">
+        <div class="sheet-head">
+          <div>
+            <h2 id="modalTitle"></h2>
+            <div id="modalCategory" class="sheet-cat"></div>
+          </div>
+          <div id="modalActions" class="sheet-actions"></div>
+        </div>
+
+        <div class="metric-strip">
+          <div class="metric">
+            <span class="metric-k">VERSION</span>
+            <span id="modalVersion" class="metric-v"></span>
+          </div>
+          <div class="metric">
+            <span class="metric-k">DOWNLOADS</span>
+            <span id="modalDownloads" class="metric-v"></span>
+          </div>
+          <div class="metric">
+            <span class="metric-k">PACKAGE</span>
+            <span id="modalPkg" class="metric-v"></span>
+          </div>
+          <div class="metric">
+            <span class="metric-k">UPDATED</span>
+            <span id="modalDate" class="metric-v"></span>
+          </div>
+        </div>
+
+        <p id="modalDesc" class="sheet-desc"></p>
+
+        <div class="sheet-tech">
+          <span>File: <code id="modalFile"></code></span>
+          <span>•</span>
+          <span id="modalUac"></span>
         </div>
       </div>
-      <div id="modalActions" class="modal-actions"></div>
     </div>
   </div>
 
