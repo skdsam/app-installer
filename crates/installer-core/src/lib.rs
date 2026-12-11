@@ -156,16 +156,15 @@ impl HubEngine {
                 continue;
             }
 
-            // A hub record with an executable and no uninstaller came from the portable copy path.
+            // Only portable copies can have a valid hub record without a registry entry.
             let stale = self.state.installed.get(&app.id).is_some_and(|record| {
                 if record.source == "registry" {
                     return true;
                 }
                 record.source == "hub"
                     && record.uninstall_command.is_none()
-                    && record.executable_path.as_ref().is_some_and(|path| {
-                        app.package_type != PackageType::PortableExe || !path.is_file()
-                    })
+                    && (app.package_type != PackageType::PortableExe
+                        || !record.executable_path.as_ref().is_some_and(|path| path.is_file()))
             });
             if stale {
                 self.state.installed.remove(&app.id);

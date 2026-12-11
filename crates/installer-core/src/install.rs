@@ -89,7 +89,7 @@ where
                 let _ = create_start_menu_shortcut(&app.title, &target_exe).await;
             }
 
-            InstalledRecord {
+            Ok(InstalledRecord {
                 id: app.id.clone(),
                 title: app.title.clone(),
                 version: app.version.clone(),
@@ -97,7 +97,7 @@ where
                 executable_path: Some(target_exe),
                 uninstall_command: None,
                 source: "hub".to_string(),
-            }
+            })
         }
         PackageType::Msi => {
             on_event(InstallEvent::Installing {
@@ -119,17 +119,7 @@ where
                 });
             }
 
-            // Re-scan registry so we capture InstallLocation & UninstallString
-            let reg_apps = scan_installed_registry_apps();
-            match_registry_app(app, &reg_apps).unwrap_or_else(|| InstalledRecord {
-                id: app.id.clone(),
-                title: app.title.clone(),
-                version: app.version.clone(),
-                install_path: None,
-                executable_path: None,
-                uninstall_command: None,
-                source: "hub".to_string(),
-            })
+            confirm_windows_install(app)
         }
         PackageType::SetupExe => {
             on_event(InstallEvent::Installing {
@@ -146,21 +136,13 @@ where
                 });
             }
 
-            let reg_apps = scan_installed_registry_apps();
-            match_registry_app(app, &reg_apps).unwrap_or_else(|| InstalledRecord {
-                id: app.id.clone(),
-                title: app.title.clone(),
-                version: app.version.clone(),
-                install_path: None,
-                executable_path: None,
-                uninstall_command: None,
-                source: "hub".to_string(),
-            })
+            confirm_windows_install(app)
         }
     };
 
     // Clean up cached installer file after install
     let _ = tokio::fs::remove_file(&dest_file).await;
+    let record = record?;
 
     on_event(InstallEvent::Finished {
         app_id: app.id.clone(),
@@ -168,6 +150,17 @@ where
     });
 
     Ok(record)
+}
+
+fn confirm_windows_install(app: &CatalogApp) -> Result<InstalledRecord> {
+    match_registry_app(app, &scan_installed_registry_apps())
+        .filter(|record| !crate::is_newer(&app.version, &record.version))
+        .ok_or_else(|| {
+            InstallerError::Other(
+                "Windows could not confirm the requested installation. Setup may have been cancelled."
+                    .into(),
+            )
+        })
 }
 
 pub async fn uninstall_app(record: &InstalledRecord) -> Result<()> {
