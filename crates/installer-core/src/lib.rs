@@ -5,7 +5,7 @@ pub mod install;
 pub mod os;
 pub mod state;
 
-use catalog::{fetch_catalog, CatalogApp};
+use catalog::{fetch_catalog, CatalogApp, PackageType};
 use error::{InstallerError, Result};
 use install::{install_app, uninstall_app, InstallEvent};
 use os::{launch_executable, match_registry_app, scan_installed_registry_apps};
@@ -84,7 +84,7 @@ impl HubEngine {
                         let launchable = r
                             .executable_path
                             .as_ref()
-                            .map(|p| p.exists())
+                            .map(|p| p.is_file())
                             .unwrap_or(false);
                         let uninstallable = r.uninstall_command.is_some()
                             || r.install_path.as_ref().map(|p| p.exists()).unwrap_or(false);
@@ -156,18 +156,19 @@ impl HubEngine {
                 continue;
             }
 
-            // 2. Verify hub-managed portable installs still exist on disk
-            if let Some(existing) = self.state.installed.get(&app.id) {
-                if existing.source == "hub" {
-                    let still_exists = existing
-                        .executable_path
-                        .as_ref()
-                        .map(|p| p.exists())
-                        .unwrap_or(true);
-                    if !still_exists {
-                        self.state.installed.remove(&app.id);
-                    }
+            // A hub record with an executable and no uninstaller came from the portable copy path.
+            let stale = self.state.installed.get(&app.id).is_some_and(|record| {
+                if record.source == "registry" {
+                    return true;
                 }
+                record.source == "hub"
+                    && record.uninstall_command.is_none()
+                    && record.executable_path.as_ref().is_some_and(|path| {
+                        app.package_type != PackageType::PortableExe || !path.is_file()
+                    })
+            });
+            if stale {
+                self.state.installed.remove(&app.id);
             }
         }
     }

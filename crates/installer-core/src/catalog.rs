@@ -13,6 +13,8 @@ struct RemoteCatalogEnvelope {
 struct RemoteProgram {
     id: String,
     title: String,
+    #[serde(default, alias = "packageType")]
+    package_type: Option<PackageType>,
     #[serde(default)]
     description: String,
     #[serde(default = "default_version")]
@@ -142,7 +144,14 @@ pub async fn fetch_catalog(client: &reqwest::Client, catalog_url: &str) -> Resul
                     .unwrap_or(&p.id)
                     .to_string()
             };
-            let pkg_type = PackageType::detect(&file_name);
+            let pkg_type = p.package_type.unwrap_or_else(|| {
+                match (p.id.as_str(), file_name.to_ascii_lowercase().as_str()) {
+                    ("gif-presss", "gifpress.exe")
+                    | ("taskai", "taskai.exe")
+                    | ("reference-board", "omniref.exe") => PackageType::SetupExe,
+                    _ => PackageType::detect(&file_name),
+                }
+            });
             let image_url = if p.image.is_empty() {
                 None
             } else if p.image.starts_with("http") {
