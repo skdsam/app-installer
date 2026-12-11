@@ -13,6 +13,8 @@ use semver::Version;
 use serde::Serialize;
 use state::{load_state, save_state, HubConfig, InstalledRecord, LocalState};
 
+const HUB_APP_ID: &str = "design-demo-hub";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AppStatus {
@@ -61,12 +63,18 @@ impl HubEngine {
         Ok(config)
     }
 
-    pub async fn sync_catalog(&mut self) -> Result<Vec<AppView>> {
-        let apps = fetch_catalog(&self.client, &self.state.config.catalog_url).await?;
+    pub async fn sync_catalog(&mut self) -> Result<(Vec<AppView>, Option<Version>)> {
+        let mut apps = fetch_catalog(&self.client, &self.state.config.catalog_url).await?;
+        let latest_hub_version = apps
+            .iter()
+            .filter(|app| app.id == HUB_APP_ID)
+            .filter_map(|app| Version::parse(app.version.trim()).ok())
+            .max();
+        apps.retain(|app| app.id != HUB_APP_ID);
         self.catalog = apps;
         self.reconcile_installed();
         let _ = save_state(&self.state);
-        Ok(self.list_apps())
+        Ok((self.list_apps(), latest_hub_version))
     }
 
     pub fn list_apps(&self) -> Vec<AppView> {
@@ -129,6 +137,9 @@ impl HubEngine {
     }
 
     pub fn get_installed_record(&self, app_id: &str) -> Result<InstalledRecord> {
+        if app_id == HUB_APP_ID {
+            return Err(InstallerError::NotFound(app_id.to_string()));
+        }
         self.state
             .installed
             .get(app_id)

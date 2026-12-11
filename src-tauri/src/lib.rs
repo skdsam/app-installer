@@ -7,10 +7,26 @@ use tokio::sync::Mutex;
 
 pub struct AppState(pub Mutex<HubEngine>);
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CatalogSync {
+    apps: Vec<AppView>,
+    hub_version: String,
+    hub_update_version: Option<String>,
+}
+
 #[tauri::command]
-async fn sync_catalog(state: State<'_, AppState>) -> Result<Vec<AppView>> {
+async fn sync_catalog(app: tauri::AppHandle, state: State<'_, AppState>) -> Result<CatalogSync> {
     let mut engine = state.0.lock().await;
-    engine.sync_catalog().await
+    let (apps, latest_hub_version) = engine.sync_catalog().await?;
+    let hub_version = &app.package_info().version;
+    Ok(CatalogSync {
+        apps,
+        hub_version: hub_version.to_string(),
+        hub_update_version: latest_hub_version
+            .filter(|version| version.cmp_precedence(hub_version).is_gt())
+            .map(|version| version.to_string()),
+    })
 }
 
 #[tauri::command]

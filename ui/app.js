@@ -47,7 +47,11 @@ async function syncCatalog(silent = false) {
   if (apps.length === 0) loading.classList.remove("hidden");
 
   try {
-    apps = await invoke("sync_catalog");
+    const catalog = await invoke("sync_catalog");
+    apps = catalog.apps;
+    document.getElementById("hubVersion").textContent = catalog.hubUpdateVersion
+      ? `v${catalog.hubVersion} · v${catalog.hubUpdateVersion} available`
+      : `App Hub · v${catalog.hubVersion}`;
     loading.classList.add("hidden");
     if (!silent) showToast(`Synced ${apps.length} programs`, "success");
     renderAll();
