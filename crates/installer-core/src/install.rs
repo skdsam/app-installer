@@ -39,6 +39,78 @@ pub enum InstallEvent {
     },
 }
 
+#[cfg(windows)]
+pub async fn start_hub_update<F>(
+    client: &reqwest::Client,
+    app: &CatalogApp,
+    mut on_event: F,
+) -> Result<()>
+where
+    F: FnMut(InstallEvent),
+{
+    if app.package_type != PackageType::Msi {
+        return Err(InstallerError::Other("The Hub update must be a Windows MSI package.".into()));
+    }
+
+    let dest = cache_dir()?.join(format!("hub-update-{}.msi", std::process::id()));
+    let result = async {
+        download_file(client, &app.download_url, &dest, app.sha256.as_deref(), |p| {
+            on_event(InstallEvent::Downloading {
+                app_id: app.id.clone(),
+                downloaded_bytes: p.downloaded_bytes,
+                total_bytes: p.total_bytes,
+                speed_bps: p.speed_bps,
+            });
+        })
+        .await?;
+        on_event(InstallEvent::Verifying { app_id: app.id.clone() });
+
+        let output = tokio::process::Command::new("powershell.exe")
+            .creation_flags(0x08000000) // CREATE_NO_WINDOW
+            .env("DESIGN_DEMO_HUB_UPDATE_MSI", &dest)
+            .args(["-NoProfile", "-NonInteractive", "-Command", r#"
+                $ErrorActionPreference = 'Stop'
+                $msi = New-Object -ComObject WindowsInstaller.Installer
+                $db = $msi.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $msi, [object[]]@($env:DESIGN_DEMO_HUB_UPDATE_MSI, [int]0))
+                $query = 'SELECT * FROM Property WHERE Property = ''ProductVersion'''
+                $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @($query))
+                $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
+                $record = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)
+                $record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, @([int]2))
+            "#])
+            .output()
+            .await?;
+        if !output.status.success() {
+            return Err(InstallerError::Other("Windows could not read the Hub update MSI.".into()));
+        }
+        let version = String::from_utf8_lossy(&output.stdout);
+        if version.trim() != app.version.trim() {
+            return Err(InstallerError::Other(format!(
+                "The catalog lists v{}, but the installer contains v{}.",
+                app.version.trim(),
+                version.trim()
+            )));
+        }
+
+        on_event(InstallEvent::Installing {
+            app_id: app.id.clone(),
+            detail: "Opening Windows Installer…".into(),
+        });
+        std::process::Command::new("msiexec.exe")
+            .arg("/i")
+            .arg(&dest)
+            .arg("/norestart")
+            .spawn()?;
+        Ok(())
+    }
+    .await;
+    if result.is_err() {
+        let _ = tokio::fs::remove_file(&dest).await;
+        let _ = tokio::fs::remove_file(dest.with_extension("part")).await;
+    }
+    result
+}
+
 pub async fn install_app<F>(
     client: &reqwest::Client,
     app: &CatalogApp,

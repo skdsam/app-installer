@@ -110,6 +110,12 @@ body {
   color: var(--muted);
 }
 
+#hubInstallBtn {
+  margin-top: 5px;
+  padding: 3px 12px;
+  font-size: 11px;
+}
+
 /* Sidebar Search */
 .search-wrap {
   position: relative;

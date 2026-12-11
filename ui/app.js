@@ -9,6 +9,7 @@ let searchQuery = "";
 
 const activeJobs = new Map();
 const completedJobs = [];
+const hubInstallBtn = document.getElementById("hubInstallBtn");
 
 const NAV_ICONS = {
   all: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`,
@@ -52,6 +53,7 @@ async function syncCatalog(silent = false) {
     document.getElementById("hubVersion").textContent = catalog.hubUpdateVersion
       ? `v${catalog.hubVersion} · v${catalog.hubUpdateVersion} available`
       : `App Hub · v${catalog.hubVersion}`;
+    hubInstallBtn.classList.toggle("hidden", !catalog.hubUpdateVersion);
     loading.classList.add("hidden");
     if (!silent) showToast(`Synced ${apps.length} programs`, "success");
     renderAll();
@@ -62,6 +64,32 @@ async function syncCatalog(silent = false) {
     syncBtn.disabled = false;
   }
 }
+
+hubInstallBtn.onclick = async () => {
+  if (hubInstallBtn.disabled) return;
+  hubInstallBtn.disabled = true;
+  hubInstallBtn.textContent = "Downloading…";
+
+  const onEvent = new Channel();
+  onEvent.onmessage = ({ event, data }) => {
+    if (event === "downloading" && data.totalBytes) {
+      const percent = Math.min(100, Math.floor(data.downloadedBytes / data.totalBytes * 100));
+      hubInstallBtn.textContent = `Downloading ${percent}%`;
+    } else if (event === "verifying") {
+      hubInstallBtn.textContent = "Checking installer…";
+    } else if (event === "installing") {
+      hubInstallBtn.textContent = "Opening installer…";
+    }
+  };
+
+  try {
+    await invoke("install_hub_update", { onEvent });
+  } catch (err) {
+    hubInstallBtn.disabled = false;
+    hubInstallBtn.textContent = "Install";
+    showToast(`Hub update failed: ${err}`, "error");
+  }
+};
 
 async function installApp(appId) {
   const app = apps.find((a) => a.id === appId);

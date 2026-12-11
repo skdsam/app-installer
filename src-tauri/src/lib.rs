@@ -7,6 +7,9 @@ use tokio::sync::Mutex;
 
 pub struct AppState(pub Mutex<HubEngine>);
 
+#[derive(Default)]
+struct HubUpdateLock(Mutex<()>);
+
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CatalogSync {
@@ -33,6 +36,34 @@ async fn sync_catalog(app: tauri::AppHandle, state: State<'_, AppState>) -> Resu
 async fn list_apps(state: State<'_, AppState>) -> Result<Vec<AppView>> {
     let engine = state.0.lock().await;
     Ok(engine.list_apps())
+}
+
+#[cfg(windows)]
+#[tauri::command]
+async fn install_hub_update(
+    app: tauri::AppHandle,
+    on_event: Channel<InstallEvent>,
+    state: State<'_, AppState>,
+    update_lock: State<'_, HubUpdateLock>,
+) -> Result<()> {
+    let _guard = update_lock.0.try_lock().map_err(|_| {
+        installer_core::error::InstallerError::Other("A Hub update is already in progress.".into())
+    })?;
+    let (release, client) = state.0.lock().await.get_hub_update(&app.package_info().version)?;
+    installer_core::install::start_hub_update(&client, &release, |event| {
+        let _ = on_event.send(event);
+    })
+    .await?;
+    app.exit(0);
+    Ok(())
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+async fn install_hub_update(_on_event: Channel<InstallEvent>) -> Result<()> {
+    Err(installer_core::error::InstallerError::Other(
+        "Hub updates are supported on Windows.".into(),
+    ))
 }
 
 #[tauri::command]
@@ -105,6 +136,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .manage(AppState(Mutex::new(engine)))
+        .manage(HubUpdateLock::default())
         .setup(|app| {
             if let Some(win) = app.get_webview_window("main") {
                 let _ = win.show();
@@ -115,6 +147,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             sync_catalog,
             list_apps,
+            install_hub_update,
             install_app,
             uninstall_app,
             launch_app,

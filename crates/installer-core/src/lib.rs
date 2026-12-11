@@ -37,6 +37,7 @@ pub struct AppView {
 pub struct HubEngine {
     client: reqwest::Client,
     catalog: Vec<CatalogApp>,
+    hub_release: Option<(Version, CatalogApp)>,
     state: LocalState,
 }
 
@@ -49,6 +50,7 @@ impl HubEngine {
         Ok(Self {
             client,
             catalog: Vec::new(),
+            hub_release: None,
             state,
         })
     }
@@ -58,6 +60,9 @@ impl HubEngine {
     }
 
     pub fn update_config(&mut self, config: HubConfig) -> Result<HubConfig> {
+        if self.state.config.catalog_url != config.catalog_url {
+            self.hub_release = None;
+        }
         self.state.config = config.clone();
         save_state(&self.state)?;
         Ok(config)
@@ -65,16 +70,25 @@ impl HubEngine {
 
     pub async fn sync_catalog(&mut self) -> Result<(Vec<AppView>, Option<Version>)> {
         let mut apps = fetch_catalog(&self.client, &self.state.config.catalog_url).await?;
-        let latest_hub_version = apps
+        self.hub_release = apps
             .iter()
             .filter(|app| app.id == HUB_APP_ID)
-            .filter_map(|app| Version::parse(app.version.trim()).ok())
-            .max();
+            .filter_map(|app| Some((Version::parse(app.version.trim()).ok()?, app)))
+            .max_by(|(a, _), (b, _)| a.cmp_precedence(b))
+            .map(|(version, app)| (version, app.clone()));
         apps.retain(|app| app.id != HUB_APP_ID);
         self.catalog = apps;
         self.reconcile_installed();
         let _ = save_state(&self.state);
-        Ok((self.list_apps(), latest_hub_version))
+        Ok((self.list_apps(), self.hub_release.as_ref().map(|(version, _)| version.clone())))
+    }
+
+    pub fn get_hub_update(&self, current: &Version) -> Result<(CatalogApp, reqwest::Client)> {
+        self.hub_release
+            .as_ref()
+            .filter(|(version, _)| version.cmp_precedence(current).is_gt())
+            .map(|(_, app)| (app.clone(), self.client.clone()))
+            .ok_or_else(|| InstallerError::Other("No newer Hub version is available. Sync and try again.".into()))
     }
 
     pub fn list_apps(&self) -> Vec<AppView> {
